@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/build-brand.mjs && node scripts/seo-static-finalize.mjs",
+    "build": "node scripts/build-brand.mjs && node scripts/seo-static-finalize.mjs && node scripts/build-facebook-stories.mjs",
     "check": "python3 scripts/check-brand.py",
-    "check:seo": "python3 scripts/audit-static-seo.py"
+    "check:seo": "python3 scripts/audit-static-seo.py",
+    "build:facebook-stories": "node scripts/build-facebook-stories.mjs"
   }
 }

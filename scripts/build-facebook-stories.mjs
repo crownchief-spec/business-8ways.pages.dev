@@ -33,7 +33,93 @@ const thumbnailReviews=existsSync(reviewFile)?JSON.parse(readFileSync(reviewFile
 function reviewedThumbnail(path){const review=thumbnailReviews[path];return review?.approved?review.thumbnail:null}
 records=records.map(e=>({...e,thumbnail:reviewedThumbnail(e.path),thumbnailReviewApproved:!!thumbnailReviews[e.path]?.approved}));
 writeFileSync(source,JSON.stringify({schemaVersion:1,site:C.site,entries:records.filter(e=>e.status==='published'&&e.privacy==='public-approved')}));
-const all=records.filter(e=>e.status==='published'&&e.privacy==='public-approved');
+// Editorial metadata only for reviewed, already-public stories; preserve original text, media and routes.
+const curatedStories={
+  "/stories/business-hotel-20251106-ee8363fc58/": {
+    "title": "澎湖那故事水岸莊園｜民宿品牌形象影片",
+    "description": "為澎湖那故事水岸莊園拍攝形象影片，結合民宿室內外空間、特色餐食、空拍與敞篷車旅拍。",
+    "tags": [
+      "旅宿攝影",
+      "民宿",
+      "品牌形象影片",
+      "澎湖"
+    ],
+    "links": {
+      "/services/hotel-photography/": "飯店民宿攝影服務",
+      "/works/sunshine-palm-penghu/": "澎湖旅宿攝影作品"
+    }
+  },
+  "/stories/business-commercial-photography-20250104-c16a2db423/": {
+    "title": "素食餐廳菜單攝影｜素食火鍋新菜色",
+    "description": "素食餐廳新菜單拍攝紀錄，收錄素食菜色與火鍋餐飲影像，供餐飲品牌規劃菜單拍攝參考。",
+    "tags": [
+      "美食攝影",
+      "素食",
+      "菜單"
+    ],
+    "links": {
+      "/services/food-commercial-video/": "餐飲美食攝影服務",
+      "/works/vegetarian-menu-photography/": "素食餐廳攝影作品"
+    }
+  },
+  "/stories/business-commercial-photography-20241221-510b994711/": {
+    "title": "壽司店美食攝影｜餐廳現場拍攝紀錄",
+    "description": "壽司店工作現場紀錄，展示在餐廳店內安排拍攝空間的工作方式。",
+    "tags": [
+      "美食攝影",
+      "壽司",
+      "餐廳拍攝"
+    ],
+    "links": {
+      "/services/food-commercial-video/": "餐飲美食攝影服務",
+      "/categories/food/": "美食攝影作品分類"
+    }
+  },
+  "/stories/business-commercial-photography-20240525-1a9c778807/": {
+    "title": "日本大阪國際學術會議攝影｜講者與論文發表紀錄",
+    "description": "大阪國際學術會議全程攝影紀錄，呈現各國講者在人文與科技領域發表學術論文的活動影像。",
+    "tags": [
+      "活動攝影",
+      "國際會議",
+      "日本大阪"
+    ],
+    "links": {
+      "/services/event-photography/": "活動會議攝影服務",
+      "/works/osaka-academic-conference/": "大阪學術會議攝影案例"
+    }
+  },
+  "/stories/business-commercial-photography-20240523-e31e0f7495/": {
+    "title": "幼兒園親子運動會攝影｜活動紀錄與空拍",
+    "description": "幼兒園運動會拍攝工作紀錄，以攝影師與空拍機記錄活動及親子參與的歡樂畫面。",
+    "tags": [
+      "活動攝影",
+      "親子運動會",
+      "空拍"
+    ],
+    "links": {
+      "/services/event-photography/": "活動攝影服務",
+      "/works/school-sports-day-documentary/": "親子運動會攝影案例"
+    }
+  },
+  "/stories/business-commercial-photography-20200917-cf227d0ef7/": {
+    "title": "創新設計年會｜研討會與會議攝影紀錄",
+    "description": "創新設計年會於台大集思會議中心的會議攝影紀錄，提供研討會活動影像參考。",
+    "tags": [
+      "會議攝影",
+      "研討會",
+      "活動紀錄"
+    ],
+    "links": {
+      "/services/event-photography/": "會議活動攝影服務",
+      "/categories/event/": "活動攝影作品分類"
+    }
+  }
+};
+const all=records.filter(e=>e.status==='published'&&e.privacy==='public-approved').map(e=>{
+ const c=curatedStories[e.path];return c?{...e,title:c.title,description:c.description,tags:[...new Set([...e.tags,...c.tags])]}:e;
+});
+const curatedRows=all.filter(e=>curatedStories[e.path]);
+const availableLinks=e=>Object.entries(curatedStories[e.path]?.links||{}).filter(([path])=>existsSync(join(OUT,path.slice(1),'index.html')));
 if(new Set(all.map(e=>e.caseId)).size!==all.length)throw Error('Duplicate Facebook story caseId');
 if(new Set(all.map(e=>e.slug)).size!==all.length)throw Error('Duplicate Facebook story slug');
 const E=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
@@ -67,6 +153,9 @@ write('assets/data/facebook-stories-articles.json',J({schemaVersion:1,articles:p
 const pool=publicItems.filter(x=>x.thumbnail);
 function image(p,eager=false){return `<img src="${E(p.src)}" width="${p.width}" height="${p.height}" alt="${E(p.alt)}" title="${E(p.title||p.alt)}" loading="${eager?'eager':'lazy'}" decoding="async"${eager?' fetchpriority="high"':''}>`}
 function mini(e){return `<a class="fbs-mini" href="${e.path}">${image(e.thumbnail)}<div><strong>${E(e.title)}</strong><p>${E(e.description)}</p></div></a>`}
+function curatedBlock(items,title){
+ return items.length?`<section class="fbs-more" data-curated-story-links aria-label="${E(title)}"><h2>${E(title)}</h2><ul>${items.map(([path,label])=>`<li><a href="${E(path)}">${E(label)}</a></li>`).join('')}</ul></section>`:'';
+}
 function recommendations(path){const choices=pool.filter(e=>e.path!==path);let seed=[...path].reduce((n,c)=>n+c.charCodeAt(0),0);const selected=[];for(let i=0;i<Math.min(3,choices.length);i++){const n=(seed+i*47)%choices.length;selected.push(choices.splice(n,1)[0])}return `<section class="fbs-more" data-facebook-recommendations aria-label="更多${E(C.label)}"><h2>再看幾篇${E(C.label)}</h2><div class="fbs-more-grid">${selected.map(mini).join('')}</div><p><a href="/stories/">瀏覽全部${E(C.label)}</a></p></section>`}
 function page(path,title,description,body,cover,schema){
  const preview=cover||(schema?.['@type']==='Article'?null:pool[0]?.thumbnail||null);
@@ -88,7 +177,7 @@ for(const e of all){
  const attribution=`<p class="fbs-note">Facebook：<a href="${E(e.sourcePageUrl)}" rel="noopener noreferrer" target="_blank">${E(e.sourcePage)}</a></p>`;
  const duration=n=>'PT'+Math.round(n)+'S';
  const schema={'@type':'Article',headline:e.title,description:e.description,inLanguage:'zh-Hant-TW',author:{'@type':'Person',name:'陳在紳',alternateName:'小巴老師'},publisher:{'@type':'Organization',name:C.brand,url:C.base},datePublished:e.sourcePublishedAt,dateModified:'2026-12-01',mainEntityOfPage:C.base+e.path,url:C.base+e.path,keywords:e.tags.join('、'),articleBody:e.body,...(e.thumbnail?{image:[C.base+e.thumbnail.src]}:{}),...(e.videos.length?{video:e.videos.map(v=>({'@type':'VideoObject',name:v.title,description:e.description,thumbnailUrl:C.base+v.poster,contentUrl:C.base+v.src,duration:duration(v.duration),uploadDate:e.sourcePublishedAt}))}:{})};
- page(e.path,e.title,e.description,`<h1>${E(e.title)}</h1>${facts}${hero}${prose}${editorial}${note}${gallery}${clips}${attribution}`,e.thumbnail,schema);
+ page(e.path,e.title,e.description,`<h1>${E(e.title)}</h1>${facts}${hero}${prose}${editorial}${note}${gallery}${clips}${curatedBlock(availableLinks(e),"相關攝影服務與作品")}${attribution}`,e.thumbnail,schema);
 }
 function card(e){return `<a class="fbs-card" href="${e.path}">${e.thumbnail?image(e.thumbnail):''}<div><p>${E(e.publishedDate)} · ${E(e.tags.join(' · '))}</p><h2>${E(e.title)}</h2><p>${E(e.description)}</p></div></a>`}
 const total=Math.ceil(publicItems.length/24);
@@ -96,7 +185,7 @@ for(let n=1;n<=total;n++){
  const path=n===1?'/stories/':`/stories/page/${n}/`,items=publicItems.slice((n-1)*24,n*24);
  const title=C.label+(n>1?`｜第 ${n} 頁`:'');
  const pager=`<nav class="fbs-pages" aria-label="故事分頁">${Array.from({length:total},(_,i)=>`<a href="${i?'/stories/page/'+(i+1)+'/':'/stories/'}"${i+1===n?' aria-current="page"':''}>${i+1}</a>`).join('')}</nav>`;
- page(path,title,`${C.brand}的${C.label}，收錄 ${publicItems.length} 篇圖文、作品相簿與影片，分享拍攝工作、旅程與相聚。${n>1?'第 '+n+' 頁。':''}`,`<h1>${E(title)}</h1><p>從照片、影片和文字，認識我們拍過的作品、一起走過的旅程與相聚時刻。共 ${publicItems.length} 篇故事。</p>${pager}<div class="fbs-grid">${items.map(card).join('')}</div>${pager}`,items[0]?.cover,{'@type':'CollectionPage',name:title,url:C.base+path,hasPart:items.map(e=>({'@type':'Article',headline:e.title,url:C.base+e.path}))});
+ page(path,title,`${C.brand}的${C.label}，收錄 ${publicItems.length} 篇圖文、作品相簿與影片，分享拍攝工作、旅程與相聚。${n>1?'第 '+n+' 頁。':''}`,`<h1>${E(title)}</h1><p>從照片、影片和文字，認識我們拍過的作品、一起走過的旅程與相聚時刻。共 ${publicItems.length} 篇故事。</p>${n===1?curatedBlock(curatedRows.map(e=>[e.path,e.title]),"依拍攝主題探索精選故事"):""}${pager}<div class="fbs-grid">${items.map(card).join('')}</div>${pager}`,items[0]?.cover,{'@type':'CollectionPage',name:title,url:C.base+path,hasPart:items.map(e=>({'@type':'Article',headline:e.title,url:C.base+e.path}))});
 }
 // 保留現有森林故事與露營車故事索引，加入相容欄位供既有列表閱讀。
 if(C.legacyIndex){const f=join(OUT,C.legacyIndex);if(existsSync(f)){
@@ -116,13 +205,15 @@ for(const f of htmlFiles()){
  s=s.replace(/<section class="fbs-more" data-facebook-recommendations[\s\S]*?<\/section>/g,'').replace(/<link[^>]*href="\/assets\/css\/facebook-stories\.css[^>]*>/g,'').replace(/<script[^>]*src="\/assets\/js\/facebook-stories\.js[^>]*><\/script>/g,'');
  s=s.replace(/<section\b[^>]*aria-labelledby="related-stories-title"[\s\S]*?<\/section>/,'');
  s=s.replace('</head>','<link rel="stylesheet" href="/assets/css/facebook-stories.css?v=20261201-sitewide"><script defer src="/assets/js/facebook-stories.js?v=20261201-sitewide"></script></head>');
- const more=recommendations(rel);
+ s=s.replace(/<section class="fbs-more" data-curated-story-links[\s\S]*?<\/section>/g,'');
+ const relatedCases=curatedRows.filter(e=>availableLinks(e).some(([path])=>path===rel)).map(e=>[e.path,e.title]);
+ const more=curatedBlock(relatedCases,"相關實際拍攝故事")+recommendations(rel);
  if(/<footer\b/i.test(s))s=s.replace(/<footer\b/i,match=>more+match);
  else if(s.includes('</main>'))s=s.replace('</main>','</main>'+more);
  else s=s.replace('</body>',more+'</body>');
  writeFileSync(f,s.replace(/[ \t]+(?=\r?$)/gm,''));footers++;
 }
 const sitemap=join(OUT,'sitemap.xml');if(existsSync(sitemap)){let s=readFileSync(sitemap,'utf8');const missing=publicPaths.filter(p=>!s.includes('<loc>'+C.base+p+'</loc>'));s=s.replace('</urlset>',missing.map(p=>`<url><loc>${E(C.base+p)}</loc><lastmod>2026-12-01</lastmod></url>`).join('')+'</urlset>');writeFileSync(sitemap,s)}
-const llms=join(OUT,'llms.txt');if(existsSync(llms)){let s=readFileSync(llms,'utf8');if(!s.includes(C.base+'/stories/'))writeFileSync(llms,s+`\n- [${C.label}](${C.base}/stories/)\n`)}
+const llms=join(OUT,'llms.txt');if(existsSync(llms)){let s=readFileSync(llms,'utf8');if(!s.includes(C.base+'/stories/'))s+=`\n- [${C.label}](${C.base}/stories/)\n`;if(curatedRows.length&&!s.includes('## 精選拍攝故事'))s+=`\n## 精選拍攝故事\n\n${curatedRows.map(e=>`- [${e.title}](${C.base+e.path}): ${e.description}`).join('\n')}\n`;writeFileSync(llms,s)}
 mkdirSync(join(R,'reports'),{recursive:true});writeFileSync(join(R,'reports/facebook-stories-build.json'),J({articles:all.length,pages:publicPaths.length,photos:all.reduce((n,e)=>n+e.photos.length,0),videos:all.reduce((n,e)=>n+e.videos.length,0),existingPagesWithRecommendations:footers,paths:publicPaths}));
 console.log(`${C.site}: ${all.length} Facebook stories, ${publicPaths.length} pages, ${footers} existing pages with story recommendations`);
